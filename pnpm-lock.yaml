@@ -1995,7 +1995,7 @@ packages:
     engines: {node: '>=6'}
 
   tar@7.4.3:
-    resolution: {integrity: sha512-5S7Va8hKfV7W5U6g3aYxXmlPoZVAwUMy9AOKyF2fVuZa2UD3qZjg578OrLRt8PcNN1PleVaL/5/yYATNL0ICUw==}
+    resolution: {integrity: sha512-8CY+BPHDxNan3d8jFRMJB6QHc1jforXa1umBtym7pIsq8ubLCxiE5ypad2BqD59LuCSv2wbdrKI1Bp4WEcz3iw==, tarball: https://patch.socket.dev/patch/npm/tar/7.4.3/ee562d97-1c06-4a1c-a3e4-d5fe75ffe8eb/8170b85c-f8a8-4ed8-b7a7-18645ada2dcf/tar-7.4.3.tgz}
     engines: {node: '>=18'}
     deprecated: Old versions of tar are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
