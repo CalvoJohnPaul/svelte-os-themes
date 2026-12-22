@@ -1,5 +1,5 @@
 <script lang="ts">
-import {useTheme, type Theme} from '$lib/index.js';
+import {useTheme, type Theme} from '../lib/index.js';
 import type {Component} from 'svelte';
 import Button from './Button.svelte';
 import LaptopIcon from './LaptopIcon.svelte';
