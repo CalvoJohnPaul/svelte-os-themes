@@ -1,0 +1,108 @@
+name: Publish NPM Package
+run-name: Release svelte-os-themes (${{ inputs.bump }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        required: true
+        default: patch
+        options: [patch, minor, major]
+
+concurrency:
+  group: publish-svelte-os-themes
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify and pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+    steps:
+      - name: Require main and a supported version bump
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main || { echo "::error::Run releases from main."; exit 1; }
+          case "$BUMP" in patch|minor|major) ;; *) exit 1 ;; esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Reject stale releases
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA" || { echo "::error::main changed. Start a new release."; exit 1; }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Bump the library version
+        id: bump
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          npm version "$BUMP" --no-git-tag-version --ignore-scripts
+          echo "version=$(jq -er .version package.json)" >> "$GITHUB_OUTPUT"
+      - run: pnpm check
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm test
+      - run: npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/svelte-os-themes-${{ steps.bump.outputs.version }}.tgz
+          if-no-files-found: error
+
+  commit:
+    name: Commit and tag the release
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - name: Push the version commit and tag atomically
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" || { echo "::error::main changed. Start a new release."; exit 1; }
+          npm version "$VERSION" --no-git-tag-version --ignore-scripts
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "chore: release svelte-os-themes@$VERSION" -- package.json
+          git tag "svelte-os-themes@$VERSION"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/svelte-os-themes@$VERSION"
+
+  publish:
+    name: Publish to npm
+    needs: [verify, commit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+      - name: Publish the verified tarball using npm trusted publishing
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: npm publish "./svelte-os-themes-$VERSION.tgz" --access public --provenance --tag latest
