@@ -4,7 +4,7 @@
 	"sideEffects": false,
 	"type": "module",
 	"license": "MIT",
-	"version": "4.0.2",
+	"version": "5.0.0",
 	"main": "./dist/src/index.js",
 	"svelte": "./dist/src/index.js",
 	"types": "./dist/types/index.d.ts",
