@@ -1,21 +1,23 @@
 # Svelte OS Themes
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Open-0ea5e9)](https://svelte-os-themes.vercel.app)
+Add light, dark, and system themes to a Svelte 5 or SvelteKit app. The provider remembers the user's choice, syncs it across tabs, and applies it before hydration on server-rendered pages.
 
-Light, dark and system themes for Svelte 5 and SvelteKit. The provider applies the saved color before hydration, syncs choices across tabs, and works in memory when storage is unavailable. Svelte is the only peer dependency.
+[npm](https://www.npmjs.com/package/svelte-os-themes) · [Quick start](#quick-start) · [API](#api) · [Development](#development)
 
-## Installation
+## Quick start
 
-```bash
+Requires Svelte 5.40 or later in the 5.x series. Svelte is the only peer dependency.
+
+```sh
 npm install svelte-os-themes
 ```
 
-## Usage
+### 1. Wrap your app
 
-Wrap your SvelteKit root layout in `ThemeProvider`. The `system` prop enables live updates when the OS color scheme changes.
+Place `ThemeProvider` in your root layout. In a plain Svelte app, wrap your component tree in `App.svelte`.
 
 ```svelte
-<!-- +layout.svelte -->
+<!-- src/routes/+layout.svelte -->
 <script>
   import { ThemeProvider } from 'svelte-os-themes';
 
@@ -27,149 +29,141 @@ Wrap your SvelteKit root layout in `ThemeProvider`. The `system` prop enables li
 </ThemeProvider>
 ```
 
-Call `useTheme()` in a child component. Read `theme.current` for the selected preference and `theme.resolved` for the color applied to the page.
+The default preference is `'system'`. The `system` prop also listens for OS changes while that preference is selected.
+
+### 2. Add a theme switcher
+
+Call `useTheme()` in a child of the provider. Use `current` to highlight the user's choice and `resolved` to show the color in effect.
 
 ```svelte
-<!-- +page.svelte -->
-<script>
-  import { useTheme } from 'svelte-os-themes';
+<!-- src/lib/ThemeSwitcher.svelte -->
+<script lang="ts">
+  import { useTheme, type Theme } from 'svelte-os-themes';
 
   const theme = useTheme();
+  const choices: Theme[] = ['light', 'dark', 'system'];
 </script>
 
-<button type="button" aria-pressed={theme.current === 'light'} onclick={() => (theme.current = 'light')}>Light</button>
-<button type="button" aria-pressed={theme.current === 'dark'} onclick={() => (theme.current = 'dark')}>Dark</button>
-<button type="button" aria-pressed={theme.current === 'system'} onclick={() => (theme.current = 'system')}>System</button>
+<fieldset>
+  <legend>Theme</legend>
+  {#each choices as choice}
+    <button
+      type="button"
+      aria-pressed={theme.current === choice}
+      onclick={() => (theme.current = choice)}
+    >
+      {choice}
+    </button>
+  {/each}
+</fieldset>
+
 <output>Active color: {theme.resolved}</output>
 ```
 
-### How the initial theme is chosen
+### 3. Style your page
 
-On first mount, the provider reads `localStorage` without writing to it. A saved preference takes priority over `fallback`. If the value is missing, invalid, or inaccessible, the provider uses `fallback` (default: `'system'`).
+By default, the provider adds `light` or `dark` to `<html>`. Put your colors in a global stylesheet:
+
+```css
+html.light {
+  background: #fafafa;
+  color: #171717;
+}
+
+html.dark {
+  background: #171717;
+  color: #fafafa;
+}
+```
+
+If you prefer a data attribute, use `<ThemeProvider system attribute="data-theme">` and target `[data-theme="dark"]` in your CSS.
+
+## How theme selection works
+
+The provider reads `localStorage` on first mount without writing to it. A valid saved preference takes priority over `fallback`. If the value is missing, invalid, or inaccessible, the provider uses the fallback.
 
 With the default fallback, these are the values after hydration:
 
 | Saved preference | OS color | `theme.current` | `theme.resolved` |
 | --- | --- | --- | --- |
 | Missing or invalid | Dark | `'system'` | `'dark'` |
-| Missing or invalid | Light | `'system'` | `'light'` |
+| `'system'` | Light | `'system'` | `'light'` |
 | `'light'` | Dark | `'light'` | `'light'` |
 | `'dark'` | Light | `'dark'` | `'dark'` |
-| `'system'` | Dark | `'system'` | `'dark'` |
 
-With `<ThemeProvider system>`, an OS change updates `theme.resolved` while `theme.current` stays `'system'`. Choosing Light or Dark overrides the OS until the user selects System again.
+With `<ThemeProvider system>`, switching the OS from light to dark changes `resolved` while `current` stays `'system'`. An explicit light or dark choice takes precedence until the user selects System again.
 
-### Styling
-
-The provider adds `dark` or `light` to `<html>`. Use `.dark` in CSS or add the following to your Tailwind CSS v4 stylesheet:
-
-```css
-@import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
-```
-
-For `attribute="data-theme"`, target `[data-theme="dark"]` instead of `.dark`.
-
-### Server rendering and CSP
-
-Place one provider in the root layout. During SSR, `current` uses the fallback. The inline head script applies the browser's color before hydration. Use CSS for initial colors and icons; theme-dependent text can change on hydration. Client-only rendering cannot run this script before the first paint.
-
-For a nonce-based Content Security Policy, pass `nonce={data.nonce}` from your request-specific layout data. Allow that same server-generated nonce in `script-src` and `style-src`. Never reuse a fixed nonce in prerendered HTML. Set `disableTransitionOnChange={false}` to skip temporary style injection.
+Changes sync across tabs on the same origin. Removing the storage key or clearing storage in another tab restores the fallback. If storage is blocked, the switcher still works in memory.
 
 ## API
 
-### ThemeProvider
+### `ThemeProvider`
 
-`ThemeProvider` accepts the following props:
+All props are optional.
 
-- `fallback`
+| Prop | Default | Behavior |
+| --- | --- | --- |
+| `fallback` | `'system'` | Preference to use without a valid saved value: `'light'`, `'dark'`, or `'system'`. |
+| `system` | `false` | Listen for OS changes while System is selected. When disabled, System still reads the OS color when selected. |
+| `attribute` | `'class'` | Apply the color through a class or a `data-*` attribute on `<html>`. |
+| `storageKey` | `'theme'` | Key used to read and save the preference in `localStorage`. |
+| `colorScheme` | `true` | Set the CSS `color-scheme` property on `<html>` so browser controls match the theme. |
+| `disableTransitionOnChange` | `true` | Temporarily suppress CSS transitions when the color changes. |
+| `nonce` | `undefined` | CSP nonce for the inline script and temporary style element. |
 
-  The default theme to use when no theme is set in storage.
+### `useTheme()`
 
-  accepted values: `'light'`, `'dark'`, `'system'`<br/>
-  default value: `'system'`
+Call this during component initialization. Keep the returned object and read its properties directly so Svelte tracks changes.
 
-- `attribute`
+| Member | Description |
+| --- | --- |
+| `theme.current` | Read or set `'light'`, `'dark'`, or `'system'`. Assign `null` or `undefined` to select the fallback. |
+| `theme.resolved` | Read-only active color: `'light'` or `'dark'`. |
+| `theme.toggle()` | Save the opposite of the active color as an explicit preference. This exits system mode. |
 
-  The attribute to set on the `html` element.
+For a two-way switch, use `toggle()` directly as the click handler:
 
-  accepted values: `'class'`, `data-${string}`<br/>
-  default value: `'class'`
+```svelte
+<button type="button" onclick={theme.toggle}>Toggle theme</button>
+<button type="button" onclick={() => (theme.current = 'system')}>Use system</button>
+```
 
-- `storageKey`
+### `parseTheme(value, fallback?)`
 
-  The key to use when storing the theme in `localStorage`.
+Normalize an unknown value before using it as a theme. Strings are trimmed and matched case-insensitively.
 
-  accepted values: `<string>`<br/>
-  default value: `'theme'`
-
-- `system`
-
-  Track live OS changes while `current` is `'system'`. With this off, System still reads the OS color when selected. Explicit light and dark choices always take precedence.
-
-  accepted values: `true`, `false`<br/>
-  default value: `false`
-
-- `colorScheme`
-
-  Whether to add/update the `html`'s `color-scheme`.
-
-  accepted values: `true`, `false`<br/>
-  default value: `true`
-
-- `disableTransitionOnChange`
-
-  Suppress CSS transitions for one frame when switching themes. Defaults to `true`.
-
-- `nonce`
-
-  The nonce to use for the injected script and transition-suppression style.
-
-  accepted values: `<string>`<br/>
-  default value: `undefined`
-
-### useTheme
-
-`useTheme` does not accept any arguments and returns an object with the following properties.
-
-`useTheme` must be called in a descendant of `ThemeProvider`.
-
-- `current`
-
-  The selected preference: `'light'`, `'dark'` or `'system'`. Assign `null` or `undefined` to select the fallback. Changes are saved to localStorage when available. Removing the key or clearing storage in another tab restores the fallback.
-
-- `resolved`
-
-  The read-only color currently applied: `'light'` or `'dark'`. When `theme.current` is `'system'`, `theme.resolved` defaults to `'light'` during SSR and reflects the OS color after hydration.
-
-- `toggle()`
-
-  Select and save the opposite of `theme.resolved`. This leaves system mode. Assign `theme.current = 'system'` to follow the OS again.
-
-  ```svelte
-  <button type="button" onclick={theme.toggle}>Toggle theme</button>
-  ```
-
-### parseTheme
-
-`parseTheme` is a helper function that parses any value into a valid theme.
-
-```js
+```ts
 import { parseTheme } from 'svelte-os-themes';
 
-console.log(parseTheme('LIGHT')); // 'light'
-console.log(parseTheme('invalid')); // undefined
-console.log(parseTheme('invalid', 'dark')); // 'dark'
+parseTheme(' DARK ');           // 'dark'
+parseTheme('invalid');          // undefined
+parseTheme(null, 'system');     // 'system'
 ```
+
+## Server rendering and CSP
+
+During SSR, `current` uses the fallback and `'system'` resolves to `'light'`. The inline script in `<head>` applies the browser's color before hydration. Theme-dependent text can still change during hydration, so use CSS for colors and icons that need to match on first paint. In a client-only app, the provider runs when the app mounts.
+
+For a nonce-based Content Security Policy, pass a fresh server-generated nonce to `ThemeProvider` on each request and allow it in `script-src` and `style-src`. Never reuse a fixed nonce in prerendered HTML. Set `disableTransitionOnChange={false}` to skip temporary style injection.
 
 ## Development
 
+Run the local playground for manual testing:
+
 ```sh
 pnpm install
+pnpm dev
+```
+
+To run the Playwright tests, install Chromium once and build the production preview:
+
+```sh
+pnpm exec playwright install --only-shell chromium
 pnpm check
 pnpm build
-pnpm exec playwright install chromium
 pnpm test
 ```
 
-The [Playwright E2E suite](tests/ThemeProvider.spec.ts) runs against the production preview. Rebuild after changing the source. The first-mount cases check the HTML class, CSS `color-scheme`, selected preference, resolved color, and unchanged storage. The suite also covers the pre-hydration script, OS changes, toggling, persistence, blocked storage, and cross-tab sync.
+## License
+
+[MIT](LICENSE)

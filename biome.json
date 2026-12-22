@@ -43,9 +43,6 @@
 	"css": {
 		"formatter": {
 			"enabled": true
-		},
-		"parser": {
-			"tailwindDirectives": true
 		}
 	},
 	"overrides": [

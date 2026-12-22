@@ -3,12 +3,12 @@ import {expect, test} from '@playwright/test';
 test.use({colorScheme: 'light'});
 
 for (const [stored, os, selected, color] of [
-	[null, 'light', 'System', 'light'],
-	[null, 'dark', 'System', 'dark'],
-	['light', 'dark', 'Light', 'light'],
-	['dark', 'light', 'Dark', 'dark'],
-	['system', 'dark', 'System', 'dark'],
-	['invalid', 'dark', 'System', 'dark'],
+	[null, 'light', 'system', 'light'],
+	[null, 'dark', 'system', 'dark'],
+	['light', 'dark', 'light', 'light'],
+	['dark', 'light', 'dark', 'dark'],
+	['system', 'dark', 'system', 'dark'],
+	['invalid', 'dark', 'system', 'dark'],
 ] as const) {
 	test(`first mount: ${stored ?? 'no preference'} on a ${os} OS`, async ({page}) => {
 		await page.emulateMedia({colorScheme: os});
@@ -21,7 +21,7 @@ for (const [stored, os, selected, color] of [
 		await expect(root).toHaveClass(new RegExp(`\\b${color}\\b`));
 		await expect(root).toHaveCSS('color-scheme', color);
 		await expect(page.getByRole('button', {pressed: true})).toHaveAccessibleName(selected);
-		await expect(page.locator('output')).toHaveText(`Active color: ${color}`);
+		await expect(page.locator('output')).toHaveText(color);
 		expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe(stored);
 	});
 }
@@ -33,12 +33,12 @@ test('system follows the OS, while an explicit selection persists', async ({page
 	await page.emulateMedia({colorScheme: 'dark'});
 	await expect(root).toHaveCSS('color-scheme', 'dark');
 	await expect(system).toHaveAttribute('aria-pressed', 'true');
-	await expect(page.locator('output')).toHaveText('Active color: dark');
+	await expect(page.locator('output')).toHaveText('dark');
 	expect(await page.evaluate(() => localStorage.getItem('theme'))).toBeNull();
-	await page.getByRole('button', {name: 'Toggle theme'}).click();
+	await page.getByRole('button', {name: 'Toggle'}).click();
 	await expect(page.getByRole('button', {name: 'Light'})).toHaveAttribute('aria-pressed', 'true');
 	expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('light');
-	await expect(page.locator('output')).toHaveText('Active color: light');
+	await expect(page.locator('output')).toHaveText('light');
 	await expect(root).toHaveCSS('color-scheme', 'light');
 	await page.emulateMedia({colorScheme: 'light'});
 	await page.emulateMedia({colorScheme: 'dark'});
