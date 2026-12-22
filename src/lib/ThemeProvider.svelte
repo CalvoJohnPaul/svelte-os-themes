@@ -2,6 +2,7 @@
 import {type Snippet} from 'svelte';
 import type {CreateThemeOptions} from './createTheme.svelte.js';
 import {createTheme} from './createTheme.svelte.js';
+import {createThemeScript} from './createThemeScript.js';
 import {setThemeContext} from './ThemeContext.svelte.js';
 
 export interface ThemeProviderProps extends CreateThemeOptions {
@@ -12,12 +13,9 @@ export interface ThemeProviderProps extends CreateThemeOptions {
 <script lang="ts">
 let {children, ...props}: ThemeProviderProps = $props();
 
-let theme = createTheme(() => props);
-let script = createTheme.script(() => props);
-
-setThemeContext(theme);
+setThemeContext(createTheme(() => props));
 </script>
 
-<svelte:head>{@html script.current}</svelte:head>
+<svelte:head>{@html createThemeScript(props)}</svelte:head>
 
 {@render children?.()}

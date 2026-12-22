@@ -1,20 +1,8 @@
-import {getThemeContext} from './ThemeContext.svelte.js';
-import type {Theme} from './types.js';
+import type {CreateThemeReturn} from './createTheme.svelte.ts';
+import {getThemeContext} from './ThemeContext.svelte.ts';
 
-export interface UseThemeReturn {
-	get current(): Theme;
-	set current(value: Theme | null | undefined);
+export interface UseThemeReturn extends CreateThemeReturn {}
+
+export function useTheme(): UseThemeReturn {
+	return getThemeContext();
 }
-
-export const useTheme = (): UseThemeReturn => {
-	const ctx = getThemeContext();
-
-	return {
-		get current() {
-			return ctx.current;
-		},
-		set current(value) {
-			ctx.current = value;
-		},
-	};
-};

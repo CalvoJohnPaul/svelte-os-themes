@@ -1,5 +1,7 @@
 {
 	"name": "svelte-os-themes",
+	"description": "Lightweight dark mode and system theme management for Svelte 5 and SvelteKit, with a pre-hydration script and cross-tab sync.",
+	"sideEffects": false,
 	"type": "module",
 	"license": "MIT",
 	"version": "4.0.2",
@@ -20,11 +22,15 @@
 		"!dist/**/*.spec.*"
 	],
 	"keywords": [
-		"Svelte",
-		"Svelte Themes",
-		"ThemeProvider",
-		"Themes",
-		"Dark Mode"
+		"svelte",
+		"svelte5",
+		"sveltekit",
+		"dark-mode",
+		"theme-provider",
+		"system-theme",
+		"color-scheme",
+		"tailwindcss",
+		"ssr"
 	],
 	"repository": {
 		"type": "git",
@@ -40,6 +46,7 @@
 	"packageManager": "pnpm@10.32.1",
 	"scripts": {
 		"dev": "vite dev",
+		"test": "playwright test",
 		"build": "vite build && npm run package",
 		"preview": "vite preview",
 		"package": "svelte-kit sync && svelte-package && publint",
@@ -50,7 +57,7 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.11",
-		"@eslint/js": "^10.0.1",
+		"@playwright/test": "^1.66.1",
 		"@sveltejs/adapter-vercel": "^7.0.5",
 		"@sveltejs/kit": "^3.6.0",
 		"@sveltejs/package": "^4.0.0",

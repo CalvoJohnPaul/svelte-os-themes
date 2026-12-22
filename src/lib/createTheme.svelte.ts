@@ -2,205 +2,179 @@ import {parseTheme} from './parseTheme.js';
 import type {Theme} from './types.js';
 
 export interface CreateThemeOptions {
-	/**
-	 * @description The fallback theme to use when no theme is set in localStorage.
-	 * @default 'system'
-	 */
+	/** Preference used without a saved value. Defaults to system. */
 	fallback?: Theme;
-	/**
-	 * @description The attribute used to set the theme on the `<html>` element.
-	 * @default 'class'
-	 */
+	/** Root element selector. Defaults to class. */
 	attribute?: 'class' | `data-${string}`;
-	/**
-	 * @description The key used to store the theme in localStorage.
-	 * @default 'theme'
-	 */
+	/** localStorage key. Defaults to theme. */
 	storageKey?: string;
-	/**
-	 * @description Whether to listen for changes in the OS theme.
-	 * @default false
-	 */
+	/** Follow OS changes while the preference is system. Defaults to false. */
 	system?: boolean;
-	/**
-	 * @description Whether to set the `color-scheme` CSS property on the `<html>` element.
-	 * @default true
-	 */
+	/** Set the root color-scheme property. Defaults to true. */
 	colorScheme?: boolean;
+	/** Suppress CSS transitions during theme changes. Defaults to true. */
+	disableTransitionOnChange?: boolean;
+	/** CSP nonce for the initialization script and temporary style. */
 	nonce?: string;
 }
 
 export interface CreateThemeReturn {
+	/** Selected preference. Assign null or undefined to select the fallback. */
 	get current(): Theme;
 	set current(value: Theme | null | undefined);
+	/** Effective color. System defaults to light during SSR. */
+	get resolved(): 'light' | 'dark';
+	/** Select the opposite of the effective color, leaving system mode. */
+	toggle(): void;
 }
 
-const defaultOptions = {
-	fallback: 'system',
-	attribute: 'class',
-	storageKey: 'theme',
-	system: false,
-	colorScheme: true,
-} satisfies CreateThemeOptions;
+function suppressTransitions(nonce?: string) {
+	const style = document.createElement('style');
 
-export function createTheme(
-	options: CreateThemeOptions | (() => CreateThemeOptions),
-): CreateThemeReturn {
-	const options_ = $derived.by(() => {
-		const userOptions = typeof options === 'function' ? options() : options;
+	if (nonce) {
+		style.nonce = nonce;
+	}
 
-		return {
-			...defaultOptions,
-			...userOptions,
-		};
+	style.textContent = '*,*::before,*::after{transition:none!important}';
+	document.head.append(style);
+
+	let frame = requestAnimationFrame(() => {
+		frame = requestAnimationFrame(() => {
+			style.remove();
+		});
 	});
 
-	let theme = $derived(options_.fallback);
+	return () => {
+		cancelAnimationFrame(frame);
+		style.remove();
+	};
+}
+
+export function createTheme(options: () => CreateThemeOptions): CreateThemeReturn {
+	const key = $derived(options().storageKey ?? 'theme');
+	const fallback = $derived(options().fallback ?? 'system');
+	let current = $derived(fallback);
+	let dark = $state(false);
+	const resolved = $derived(current === 'system' ? (dark ? 'dark' : 'light') : current);
 
 	$effect.pre(() => {
-		theme = parseTheme(window.localStorage.getItem(options_.storageKey), options_.fallback);
-	});
+		const storageKey = key;
+		const defaultTheme = fallback;
 
-	$effect(() => {
-		const html = document.documentElement;
-		const head = document.head;
-		const style = document.createElement('style');
-
-		if (options_.nonce) {
-			style.setAttribute('nonce', options_.nonce);
+		try {
+			current = parseTheme(localStorage.getItem(storageKey), defaultTheme);
+		} catch {
+			current = defaultTheme;
 		}
 
-		style.appendChild(
-			document.createTextNode(
-				`*,*::before,*::after{-webkit-transition:none!important;-moz-transition:none!important;-o-transition:none!important;-ms-transition:none!important;transition:none!important}`,
-			),
-		);
-
-		head.appendChild(style);
-
-		const originalTheme = theme;
-		const resolvedTheme =
-			originalTheme === 'system'
-				? window.matchMedia('(prefers-color-scheme: dark)').matches
-					? 'dark'
-					: 'light'
-				: originalTheme;
-
-		if (options_.attribute === 'class') {
-			const removeClass = resolvedTheme === 'dark' ? 'light' : 'dark';
-
-			html.classList.remove(removeClass);
-			html.classList.add(resolvedTheme);
-		} else {
-			html.setAttribute(options_.attribute, resolvedTheme);
-		}
-
-		if (options_.colorScheme) {
-			html.style.colorScheme = resolvedTheme;
-		}
-
-		window.localStorage.setItem(options_.storageKey, originalTheme);
-
-		setTimeout(() => {
-			head.removeChild(style);
-		}, 1);
-	});
-
-	$effect(() => {
-		if (!options_.system) return function noop() {};
-
-		const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-		const handleChange = (e: MediaQueryListEvent) => {
-			theme = e.matches ? 'dark' : 'light';
-		};
-
-		mediaQuery.addEventListener('change', handleChange);
-
-		return () => {
-			mediaQuery.removeEventListener('change', handleChange);
-		};
-	});
-
-	$effect(() => {
-		const handleChange = (e: StorageEvent) => {
-			if (e.key === options_.storageKey) {
-				theme = parseTheme(e.newValue, options_.fallback);
+		function sync(event: StorageEvent) {
+			if (event.key !== null && event.key !== storageKey) {
+				return;
 			}
-		};
 
-		window.addEventListener('storage', handleChange);
+			if (event.storageArea !== localStorage) {
+				return;
+			}
+
+			current = parseTheme(event.newValue, defaultTheme);
+		}
+
+		window.addEventListener('storage', sync);
 
 		return () => {
-			window.removeEventListener('storage', handleChange);
+			window.removeEventListener('storage', sync);
 		};
 	});
+
+	const isSystem = $derived(current === 'system');
+
+	$effect.pre(() => {
+		if (!isSystem) {
+			return;
+		}
+
+		const query = window.matchMedia('(prefers-color-scheme: dark)');
+		const update = () => {
+			dark = query.matches;
+		};
+
+		update();
+
+		if (!options().system) {
+			return;
+		}
+
+		query.addEventListener('change', update);
+
+		return () => {
+			query.removeEventListener('change', update);
+		};
+	});
+
+	$effect(() => {
+		const {
+			attribute = 'class',
+			colorScheme = true,
+			disableTransitionOnChange = true,
+			nonce,
+		} = options();
+
+		const html = document.documentElement;
+		const other = resolved === 'dark' ? 'light' : 'dark';
+		const change =
+			attribute === 'class'
+				? !html.classList.contains(resolved) || html.classList.contains(other)
+				: html.getAttribute(attribute) !== resolved;
+		const scheme = colorScheme && html.style.colorScheme !== resolved;
+
+		if (!change && !scheme) {
+			return;
+		}
+
+		const cleanup = disableTransitionOnChange ? suppressTransitions(nonce) : undefined;
+
+		if (change) {
+			if (attribute === 'class') {
+				html.classList.remove(other);
+				html.classList.add(resolved);
+			} else {
+				html.setAttribute(attribute, resolved);
+			}
+		}
+
+		if (scheme) {
+			html.style.colorScheme = resolved;
+		}
+
+		return cleanup;
+	});
+
+	function select(value: Theme) {
+		if (current === value) {
+			return;
+		}
+
+		current = value;
+
+		try {
+			localStorage.setItem(key, value);
+		} catch {
+			// Storage may be blocked or full. Keep the in-memory preference.
+		}
+	}
 
 	return {
 		get current(): Theme {
-			return theme;
+			return current;
 		},
 		set current(value: Theme | null | undefined) {
-			if (value) {
-				theme = value;
-			} else {
-				theme = options_.fallback;
-			}
+			select(value ?? fallback);
+		},
+		get resolved() {
+			return resolved;
+		},
+		toggle() {
+			select(resolved === 'dark' ? 'light' : 'dark');
 		},
 	};
 }
-
-createTheme.script = (props: CreateThemeOptions | (() => CreateThemeOptions)) => {
-	const options_ = $derived.by(() => {
-		const userOptions = typeof props === 'function' ? props() : props;
-
-		return {
-			...defaultOptions,
-			...userOptions,
-		};
-	});
-
-	const value = $derived(
-		`
-  <script ${options_.nonce ? `nonce="${options_.nonce}"` : ''}>(function(k, a, f, c) {
-      const h = document.documentElement;
-      const q = window.matchMedia('(prefers-color-scheme: dark)');
-      const s = window.localStorage.getItem(k)?.toLowerCase().trim();
-
-      const l = [
-        'dark',
-        'light',
-        'system'
-      ];
-
-      const v = l.includes(s) ? s : f;
-      const t = v === 'system' ? q.matches ? 'dark' : 'light' : v;
-
-      if (a === 'class') {
-        h.classList.remove(t === 'dark' ? 'light' : 'dark');
-        h.classList.add(t);
-      } else {
-        h.setAttribute(a, t);
-      }
-
-      window.localStorage.setItem(k, v);
-
-      if (c) h.style.colorScheme = t;
-    })(
-      '${options_.storageKey}',
-      '${options_.attribute}',
-      '${options_.fallback}',
-      ${options_.colorScheme}
-    );
-  </script>
-  `
-			.replace(/\n+/g, '')
-			.replace(/\s+/g, ' ')
-			.trim(),
-	);
-
-	return {
-		get current() {
-			return value;
-		},
-	};
-};

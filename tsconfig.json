@@ -14,5 +14,5 @@
 		"module": "NodeNext",
 		"moduleResolution": "NodeNext"
 	},
-	"include": ["src"]
+	"include": ["src", "playwright.config.ts", "tests"]
 }

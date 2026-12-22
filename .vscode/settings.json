@@ -1,6 +1,9 @@
 {
 	"editor.defaultFormatter": "biomejs.biome",
-	"prettier.enable": false,
+	"editor.codeActionsOnSave": {
+		"source.organizeImports.biome": "always",
+		"source.fixAll.biome": "always"
+	},
 	"files.associations": {
 		"*.css": "tailwindcss"
 	},
